@@ -1,3 +1,5 @@
 node_modules/
 *.tgz
 __pycache__/
+mod-marketplace/plugins/sr-agent-map/tsconfig.json
+mod-marketplace/plugins/sr-agent-map/.claude-plugin/types/

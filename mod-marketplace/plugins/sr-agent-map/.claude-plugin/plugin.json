@@ -1,7 +1,9 @@
 {
   "name": "sr-agent-map",
-  "version": "0.2.0",
-  "description": "Show the current Claude Code session's subagent call graph and status.",
-  "author": { "name": "Chiwoo Song" },
+  "version": "0.3.0",
+  "description": "Mermaid flowcharts of session agents, shell jobs and OpenCode bridge calls.",
+  "author": {
+    "name": "Chiwoo Song"
+  },
   "license": "MIT"
 }

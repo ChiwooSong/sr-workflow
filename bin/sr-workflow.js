@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat } from 'node:fs/promises';
+import { cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, rmdir, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -70,6 +71,53 @@ function runClaude(args, cwd) {
   return run.stdout;
 }
 
+// Match the complete, unmodified directory shipped in sr-workflow 0.2.1/0.2.2.
+const previousCatalogHash = '1c7dd1d9cf03a4baa83ddee9b3b117b0b4e8d565c35613390c08fd5b662c1df7';
+async function catalogHash(root) {
+  const files = [];
+  async function visit(dir) {
+    for (const entry of await readdir(path.join(root, dir), { withFileTypes: true })) {
+      const name = path.posix.join(dir, entry.name);
+      if (entry.isDirectory()) await visit(name);
+      else if (entry.isFile()) files.push(name);
+      else throw new Error('Review custom catalog entry: ' + name);
+    }
+  }
+  await visit('');
+  const hash = createHash('sha256');
+  for (const file of files.sort()) {
+    const bytes = await readFile(path.join(root, file));
+    hash.update(file + '\0' + createHash('sha256').update(bytes).digest('hex') + '\n');
+  }
+  return hash.digest('hex');
+}
+
+async function installCatalog(target) {
+  try {
+    await ensureTree(catalog, target, 'Mod distribution');
+    return;
+  } catch (error) {
+    if (!(await lstat(target)).isDirectory() || await catalogHash(target) !== previousCatalogHash) throw error;
+  }
+  const lock = target + '.upgrade-lock';
+  await mkdir(lock);
+  try {
+    if (await sameTree(catalog, target)) return;
+    if (await catalogHash(target) !== previousCatalogHash) throw new Error('Catalog changed during upgrade: ' + target);
+    const backup = await mkdtemp(target + '.backup-');
+    const saved = path.join(backup, 'agent-map');
+    await rename(target, saved);
+    try {
+      await ensureTree(catalog, target, 'Mod distribution');
+    } catch (error) {
+      try { await rename(saved, target); } catch { console.error('Previous catalog saved at ' + saved); }
+      throw error;
+    }
+  } finally {
+    await rmdir(lock);
+  }
+}
+
 async function install({ project, skillOnly }) {
   const root = project ? await realpath(project) : homedir();
   if (!(await stat(root)).isDirectory()) throw new Error('Expected a directory: ' + root);
@@ -91,11 +139,14 @@ async function install({ project, skillOnly }) {
     if (registered && (registered.source !== 'directory' || registered.path !== localCatalog)) {
       throw new Error('The ' + marketplace + ' marketplace points to a different location. Review it before installing.');
     }
-    await ensureTree(catalog, localCatalog, 'Mod distribution');
+    await installCatalog(localCatalog);
     if (!registered) {
       runClaude(['plugin', 'marketplace', 'add', localCatalog, '--scope', scope], root);
     }
-    runClaude(['plugin', 'install', 'sr-agent-map@' + marketplace, '--scope', scope], root);
+    const pluginId = 'sr-agent-map@' + marketplace;
+    const plugins = JSON.parse(runClaude(['plugin', 'list', '--json'], root));
+    const prior = plugins.find(item => item.id === pluginId && item.scope === scope);
+    runClaude(['plugin', prior && prior.version !== '0.3.0' ? 'update' : 'install', pluginId, '--scope', scope], root);
   }
   const installed = await ensureTree(source, target, 'skill');
   console.log((installed ? 'Installed: ' : 'Already installed: ') + target);

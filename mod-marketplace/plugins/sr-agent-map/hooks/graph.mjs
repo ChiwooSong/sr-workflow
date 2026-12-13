@@ -71,7 +71,7 @@ export function summarize(agents) {
   if (active.length) return (active.length > 1 ? 'Parallel: ' : 'Now: ') + active.map(agent => agent.name).join(' + ');
   const waiting = agents.filter(agent => ['pending', 'waiting', 'paused'].includes(agent.status));
   if (waiting.length) return 'Waiting: ' + waiting.map(agent => agent.name).join(' + ');
-  return agents.length ? 'No subagent currently running' : 'No subagents observed in this session';
+  return agents.length ? 'No activity currently running' : 'No agents or shells observed in this session';
 }
 
 export function readPlan(input) {

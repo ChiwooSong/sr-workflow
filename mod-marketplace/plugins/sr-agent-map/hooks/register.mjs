@@ -1,7 +1,8 @@
 import { graphRows, readPlan, summarize, updateAgents } from './graph.mjs';
+import { shellActivity } from './activity.mjs';
+import { fitChart, mermaid, paneChart } from './mermaid.mjs';
 
 const paneId = 'agent-map';
-const colors = { running: 'cyan', completed: 'green', failed: 'red', waiting: 'yellow', killed: 'yellow' };
 
 export function register(on) {
   let agents = [];
@@ -10,6 +11,10 @@ export function register(on) {
   let generation = 0;
   let refreshQueue = Promise.resolve();
   let unavailable = false;
+  let shells = shellActivity();
+  let cachedSource;
+  let drawing;
+  const allRows = () => graphRows([...agents, ...shells.rows()]);
 
   function refresh(live) {
     const epoch = generation;
@@ -19,7 +24,10 @@ export function register(on) {
       const result = await settled;
       if (epoch === generation) {
         unavailable = result.error === true;
-        if (!unavailable) agents = updateAgents(agents, result.value);
+        if (!unavailable) {
+          agents = updateAgents(agents, result.value);
+          shells.snapshot(result.value.filter(item => item.kind === 'local_bash').map(item => ({ ...item, type: 'shell' })));
+        }
       }
     }).catch(() => { if (epoch === generation) unavailable = true; });
     return refreshQueue;
@@ -33,10 +41,11 @@ export function register(on) {
   }
 
   function asText() {
-    const rows = graphRows(agents);
-    const output = [unavailable ? 'Agent data unavailable' : summarize(agents), '', 'Main Claude'];
+    const rows = allRows();
+    const output = [unavailable ? 'Agent data unavailable' : summarize(rows), '', 'Main Claude'];
     for (const row of rows) {
       output.push(row.prefix + row.name + ' — ' + row.statusLabel + ' [' + row.id + ']' +
+        (row.taskId ? ' [task: ' + row.taskId + ']' : '') +
         (row.parentKnown ? '' : ' (parent not observed)'));
     }
     if (plan.length) {
@@ -51,13 +60,16 @@ export function register(on) {
 
   on('session.start', async ($, event, next) => {
     const result = await next(event);
-    await $.command.register({ name: 'agent-map', description: 'Show this session’s live subagent map', argumentHint: '[text | plan <JSON>]' });
+    await $.command.register({ name: 'agent-map', description: 'Show the live agent and shell flowchart', argumentHint: '[mermaid | text | plan <JSON>]' });
     await refresh($.agent.list());
     return result;
   });
 
   on('agent.spawn', async ($, event, next) => {
     const result = await next(event);
+    if (result.agentId && !agents.some(agent => agent.id === result.agentId)) {
+      agents.push({ id: result.agentId, parentId: event.parentAgentId, name: event.subagentType || 'Subagent', status: 'running' });
+    }
     await refresh($.agent.list());
     return result;
   }).catch(($, event, next) => next(event));
@@ -65,6 +77,37 @@ export function register(on) {
     const result = await next(event);
     await refresh($.agent.list());
     return result;
+  });
+
+  for (const tool of ['Bash', 'PowerShell']) {
+    on('tool.call', { tool }, async ($, event, next) => {
+      const current = shells;
+      const id = current.start(tool, event);
+      try {
+        const answer = await next(event);
+        current.finish(id, answer);
+        return answer;
+      } catch (error) {
+        current.finish(id, { isError: true });
+        throw error;
+      }
+    });
+  }
+  on('prompt.submit', ($, event, next) => {
+    shells.notification(event);
+    return next(event);
+  });
+  on('classic.Stop', ($, event, next) => {
+    shells.snapshot(event.background_tasks);
+    return next(event);
+  });
+  on('classic.SubagentStop', ($, event, next) => {
+    shells.snapshot(event.background_tasks);
+    return next(event);
+  });
+  on('ui.render', { component: 'UserMessage' }, ($, event, next) => {
+    if (event.props?.task) shells.observed(event.props.task.id, event.props.task.status);
+    return next(event);
   });
 
   on('command.run', { command: 'agent-map' }, async ($, event) => {
@@ -78,11 +121,12 @@ export function register(on) {
       await $.ui.invalidate('ui.render');
       return { text: plan.length ? 'Session plan registered. Open /agent-map to see it.' : 'Session plan cleared.' };
     }
-    if (args && args !== 'text') return { text: 'Usage: /agent-map [text | plan <JSON array>]' };
+    if (args && args !== 'text' && args !== 'mermaid') return { text: 'Usage: /agent-map [mermaid | text | plan <JSON array>]' };
     await refresh($.agent.list());
     if (args === 'text') return { text: asText() };
-    const opened = await $.ui.open({ id: paneId, title: 'Subagent workflow', rows: 18, columns: 52, focus: true });
-    if (!opened.isPlaced) return { text: asText() };
+    if (args === 'mermaid') return { text: mermaid(allRows(), plan) };
+    const opened = await $.ui.open({ id: paneId, title: 'Agent Map', rows: 22, columns: 80, focus: true });
+    if (!opened.isPlaced) return { text: mermaid(allRows(), plan) };
     await $.ui.invalidate('ui.render');
     timer?.cancel();
     timer = $.clock.every(1000, async () => {
@@ -94,28 +138,21 @@ export function register(on) {
 
   on('ui.render', { component: 'Pane', requestId: paneId }, ($, event) => {
     const { Box, Text } = $.ui.resolve(event);
-    const rows = graphRows(agents);
-    const nodes = rows.map(row => Box({
-      flexDirection: 'row', children: [
-        Text({ dimColor: true, children: row.prefix }),
-        Box({
-          flexDirection: 'column',
-          borderStyle: 'round',
-          paddingX: 1,
-          children: [
-            Text({ bold: true, children: row.name }),
-            Text({ color: colors[row.status], children: row.statusLabel }),
-            ...(row.parentKnown ? [] : [Text({ dimColor: true, children: 'Parent not observed' })]),
-          ],
-        }),
-      ],
-    }));
+    const rows = allRows();
+    const chart = paneChart(rows);
+    const columns = event.props?.bodyColumns || 80;
+    const cacheKey = columns + '/' + chart.source;
+    if (cachedSource !== cacheKey) {
+      try { drawing = fitChart(chart, columns); }
+      catch { drawing = chart.source; }
+      cachedSource = cacheKey;
+    }
     return Box({
       flexDirection: 'column',
       children: [
-        Text({ bold: true, children: unavailable ? 'Agent data unavailable' : summarize(agents) }),
-        Text({ dimColor: true, children: 'Main Claude' }),
-        ...nodes,
+        Text({ bold: true, children: unavailable ? 'Agent data unavailable' : summarize(rows) }),
+        Text({ children: drawing }),
+        ...(chart.omitted ? [Text({ dimColor: true, children: chart.omitted + ' outside pane · /agent-map mermaid for full graph' })] : []),
         ...(plan.length ? [
           Text({ bold: true, children: 'Registered plan' }),
           ...plan.map(item => Box({
@@ -143,6 +180,8 @@ export function register(on) {
     timer = undefined;
     generation++;
     agents = [];
+    shells = shellActivity();
+    cachedSource = undefined;
     plan = [];
     unavailable = false;
     return next(event);

@@ -1,6 +1,6 @@
 {
   "name": "sr-workflow",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Claude Code skill for GitHub service requests in verified Git worktrees, with the Agent Map Mod.",
   "license": "MIT",
   "author": "Chiwoo Song",
@@ -28,13 +28,22 @@
     "sr-workflow/SKILL.md",
     "sr-workflow/references/*.md",
     "sr-workflow/scripts/check_worktree.py",
-    "mod-marketplace/"
+    "mod-marketplace/.claude-plugin/marketplace.json",
+    "mod-marketplace/plugins/sr-agent-map/.claude-plugin/plugin.json",
+    "mod-marketplace/plugins/sr-agent-map/hooks/",
+    "mod-marketplace/plugins/sr-agent-map/tests/agent-map.test.ts",
+    "mod-marketplace/plugins/sr-agent-map/vendor/"
   ],
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
-    "test": "node --test tests/install.test.js"
+    "test": "node --test tests/install.test.js tests/activity.test.js",
+    "build:renderer": "node scripts/build-renderer.mjs"
+  },
+  "devDependencies": {
+    "beautiful-mermaid": "1.1.3",
+    "esbuild": "0.28.2"
   }
 }

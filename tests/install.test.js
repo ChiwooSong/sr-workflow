@@ -89,5 +89,5 @@ test('bundled install registers the Mod in the selected scope and supports retry
   assert.ok((await stat(path.join(config, 'skills/sr-workflow/SKILL.md'))).isFile());
   const [userMod] = installedPlugin(root).filter(plugin => plugin.scope === 'user');
   assert.equal(userMod.enabled, true);
-  assert.equal(userMod.version, '0.2.0');
+  assert.equal(userMod.version, '0.3.0');
 });

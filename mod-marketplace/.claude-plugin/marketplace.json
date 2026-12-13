@@ -1,11 +1,13 @@
 {
   "name": "sr-workflow-local",
   "description": "Companion plugin bundled with the sr-workflow npm installer.",
-  "owner": { "name": "Chiwoo Song" },
+  "owner": {
+    "name": "Chiwoo Song"
+  },
   "plugins": [
     {
       "name": "sr-agent-map",
-      "description": "Observe the current Claude Code session's subagents.",
+      "description": "Mermaid flowcharts of session agents, shell jobs and OpenCode bridge calls.",
       "source": "./plugins/sr-agent-map"
     }
   ]

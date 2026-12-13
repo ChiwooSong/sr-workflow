@@ -8,12 +8,12 @@ Requires Node.js 22+ for the installer and Claude Code CLI 2.1.299+ on `PATH` fo
 
 ```sh
 npx --yes @woody_s/configure-subagents@1.0.0 install --agent claude
-npx --yes sr-workflow@0.2.2 install
+npx --yes sr-workflow@0.3.0 install
 ```
 
 The second command installs `/sr-workflow` in your Claude configuration directory (`~/.claude/skills/sr-workflow` by default) and registers the bundled Mod through the Claude plugin CLI. With `install --project .`, it puts the skill in the current repository and enables the Mod for your local sessions in that repository. Use `install --skill-only` if your organization only allows standalone skills. Reinstalling identical content preserves it. When upgrading from 0.2.1, the installer also detects the previous release as differing content. If it reports “Existing skill differs”, back up the indicated sr-workflow directory outside the skills directory, move that installed copy aside, rerun the same install command and merge any team edits from the backup. For manual skill-only installation, copy the repository's `sr-workflow/` directory to the same skills location.
 
-For a direct installation from the GitHub release, download the tarball and run `npx --yes --package=./sr-workflow-0.2.2.tgz -- sr-workflow install` from its folder. The npm package is version **0.2.2** and its bundled **Agent Map plugin is version 0.2.0**. Check registration with `claude plugin list` and look for `sr-agent-map@sr-workflow-local`.
+For a direct installation from the GitHub release, download the tarball and run `npx --yes --package=./sr-workflow-0.3.0.tgz -- sr-workflow install` from its folder. The npm package is version **0.3.0** and its bundled **Agent Map plugin is version 0.3.0**. Check registration with `claude plugin list` and look for `sr-agent-map@sr-workflow-local`.
 
 ## Use in Claude Code
 
@@ -31,7 +31,13 @@ Claude follows the human owner and acceptance criteria, implements the SR in its
 
 ## Agent Map
 
-Run `/agent-map` to open the workflow pane, or `/agent-map text` to get the tree with agent IDs. A user-scope install works in local sessions that load the Mod, including sessions that never invoke `/sr-workflow`. The pane follows the subagents Claude exposes for the current session and shows parent-child calls, running and waiting work, parallel execution, and observed terminal states. Agent Map keeps observed state in session memory.
+Run `/agent-map` to open the live Mermaid flowchart in the terminal. The pane renders a compact Unicode diagram locally. Run `/agent-map mermaid` to copy the full Mermaid source into a Mermaid code block, or `/agent-map text` for a tree with identifiers. The Mod observes the current session even when the SR skill is idle.
+
+Solid arrows show observed ownership: main session → subagent → nested agent or shell. Missing parents are labeled. Bash and PowerShell activity includes foreground calls and Claude-managed background tasks. The bridge's Python entry point and its documented shell wrapper are recognized: `OpenCode bridge send` is a dispatch and `OpenCode bridge status` is a query. The status refers to the local bridge call. WSL child processes and the remote OpenCode agent's internal steps require their own telemetry. Command arguments and tool output stay out of shell node labels.
+
+A background task stays running after launch; a matching Claude task notification or task snapshot supplies its terminal status. The pane focuses on recent activity and the export retains up to 150 finished shell records alongside active jobs. Dashed links in the Mermaid export denote declared plan relationships. Reloading the Mod starts a new observation window.
+
+For an existing standard 0.2.2 installation, run the same install command in the original scope (add `--project .` for a project installation). It recognizes the previous official catalog, keeps a local backup and updates the installed Mod. A customized catalog needs a manual comparison before upgrade.
 
 ### Enable Agent Map in an already open session
 
@@ -55,7 +61,7 @@ Package checks cover skill installation, worktree identification and package con
 
 1. 개발 PC 터미널에서 위의 두 설치 명령을 실행합니다. 이미 `configure-subagents`가 설치된 PC는 두 번째 명령만 실행하세요. Mod 사용이 제한된 환경에서는 두 번째 명령 끝에 `--skill-only`를 붙여 SR Skill만 설치합니다.
 2. 대상 저장소 루트에서 Claude Code를 열고 `/sr-workflow setup`을 입력합니다. 기준 테스트가 끝나면 작업할 사내 GitHub Issue URL만 답하세요. 준비된 저장소의 새 세션이라면 `/sr-workflow <실제 Issue URL>`로 바로 시작합니다.
-3. 현재 세션의 에이전트 호출 관계와 상태는 `/agent-map`, 에이전트 ID가 포함된 텍스트 트리는 `/agent-map text`로 확인합니다. 준비된 에이전트가 아직 호출되지 않았다면 작업을 시작한 뒤 다시 확인하세요. 완료 조건별 테스트 결과는 PR에서 확인합니다.
+3. 현재 세션의 중첩 에이전트·셸·OpenCode 브리지 호출은 `/agent-map`의 Mermaid 도식에서 확인합니다. Mermaid 원문은 `/agent-map mermaid`, 에이전트 ID가 포함된 텍스트 트리는 `/agent-map text`로 확인합니다. 준비된 에이전트가 아직 호출되지 않았다면 작업을 시작한 뒤 다시 확인하세요. 완료 조건별 테스트 결과는 PR에서 확인합니다.
 
 **첫 Issue 예시** — ‘신청 목록에 완료 상태 필터 추가’를 제목으로 쓰고 Assignees에 담당 개발자를 지정합니다. AC-1은 ‘완료를 선택하면 완료 건만 보인다’, AC-2는 ‘초기화하면 완료 건과 진행 중인 건이 다시 보인다’로 적습니다. 개발자는 이 Issue의 URL을 전달하고, 리뷰어는 PR에서 두 조건의 Playwright 결과를 확인합니다.
 
