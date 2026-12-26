@@ -71,8 +71,11 @@ function runClaude(args, cwd) {
   return run.stdout;
 }
 
-// Match the complete, unmodified directory shipped in sr-workflow 0.2.1/0.2.2.
-const previousCatalogHash = '1c7dd1d9cf03a4baa83ddee9b3b117b0b4e8d565c35613390c08fd5b662c1df7';
+// Only migrate byte-identical catalogs from earlier releases.
+const previousCatalogHashes = new Set([
+  '1c7dd1d9cf03a4baa83ddee9b3b117b0b4e8d565c35613390c08fd5b662c1df7', // 0.2.1 / 0.2.2
+  '0a2069bcd1ec1065525d4c5eb9fab9d35136321c2463e89d37472757d3dc0c3b', // 0.3.0
+]);
 async function catalogHash(root) {
   const files = [];
   async function visit(dir) {
@@ -97,13 +100,13 @@ async function installCatalog(target) {
     await ensureTree(catalog, target, 'Mod distribution');
     return;
   } catch (error) {
-    if (!(await lstat(target)).isDirectory() || await catalogHash(target) !== previousCatalogHash) throw error;
+    if (!(await lstat(target)).isDirectory() || !previousCatalogHashes.has(await catalogHash(target))) throw error;
   }
   const lock = target + '.upgrade-lock';
   await mkdir(lock);
   try {
     if (await sameTree(catalog, target)) return;
-    if (await catalogHash(target) !== previousCatalogHash) throw new Error('Catalog changed during upgrade: ' + target);
+    if (!previousCatalogHashes.has(await catalogHash(target))) throw new Error('Catalog changed during upgrade: ' + target);
     const backup = await mkdtemp(target + '.backup-');
     const saved = path.join(backup, 'agent-map');
     await rename(target, saved);
@@ -144,14 +147,24 @@ async function install({ project, skillOnly }) {
       runClaude(['plugin', 'marketplace', 'add', localCatalog, '--scope', scope], root);
     }
     const pluginId = 'sr-agent-map@' + marketplace;
-    const plugins = JSON.parse(runClaude(['plugin', 'list', '--json'], root));
-    const prior = plugins.find(item => item.id === pluginId && item.scope === scope);
-    runClaude(['plugin', prior && prior.version !== '0.3.0' ? 'update' : 'install', pluginId, '--scope', scope], root);
+    const manifest = path.join(catalog, 'plugins/sr-agent-map/.claude-plugin/plugin.json');
+    const desired = JSON.parse(await readFile(manifest, 'utf8')).version;
+    function installedMod() {
+      const plugins = JSON.parse(runClaude(['plugin', 'list', '--json'], root));
+      return plugins.find(item => item.id === pluginId && item.scope === scope &&
+        (!project || (item.projectPath && path.relative(root, item.projectPath) === '')));
+    }
+    const prior = installedMod();
+    runClaude(['plugin', prior && prior.version !== desired ? 'update' : 'install', pluginId, '--scope', scope], root);
+    const current = installedMod();
+    if (current?.version !== desired || !current.enabled) {
+      throw new Error('Check /plugin for ' + pluginId + ': expected ' + desired + ' enabled in ' + scope + ' scope.');
+    }
+    console.log('Agent Map ' + desired + ' enabled (' + scope + ' scope).');
   }
   const installed = await ensureTree(source, target, 'skill');
-  console.log((installed ? 'Installed: ' : 'Already installed: ') + target);
+  console.log((installed ? 'Skill installed: ' : 'Skill already installed: ') + target);
   if (!skillOnly) {
-    console.log('Registered /agent-map companion (' + scope + ' scope).');
     console.log(project ? 'In each open Claude Code session for ' + root + ':' : 'In each open Claude Code session using this user configuration:');
     console.log('  1. When the current turn finishes, run /reload-plugins at the Claude Code prompt.');
     console.log('  2. Run /agent-map to open and verify the workflow pane.');

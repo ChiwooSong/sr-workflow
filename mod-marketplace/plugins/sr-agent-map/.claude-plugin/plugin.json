@@ -1,6 +1,6 @@
 {
   "name": "sr-agent-map",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Mermaid flowcharts of session agents, shell jobs and OpenCode bridge calls.",
   "author": {
     "name": "Chiwoo Song"

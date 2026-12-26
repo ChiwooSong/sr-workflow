@@ -1,8 +1,9 @@
 import { renderFlowchart } from '../vendor/flowchart.mjs';
+import { graphRows } from './graph.mjs';
 
 // Labels are plain text. Restrict syntax before placing user-authored names in Mermaid.
 function label(text) {
-  return text.replace(/[^\p{L}\p{N}\p{M} .,:_+()/-]/gu, ' ').replace(/\s+/g, ' ').trim();
+  return text.replace(/[^\p{L}\p{N}\p{M} ·.,:_+()/-]/gu, ' ').replace(/\s+/g, ' ').trim();
 }
 
 export function mermaid(rows, plan = []) {
@@ -35,38 +36,72 @@ export function mermaid(rows, plan = []) {
   return lines.join('\n');
 }
 
-// Bound terminal layout cost; text and Mermaid export retain the complete observed map.
+// Preserve the owner chain of live jobs. Keep shell history out of the layout.
 export function paneChart(rows) {
-  const active = rows.filter(row => ['running', 'waiting', 'pending'].includes(row.status));
-  const selected = new Set([...active.slice(-8), ...rows.slice(-8)]);
-  const visible = rows.filter(row => selected.has(row)).slice(-14);
-  const source = mermaid(visible);
-  return { source, visible, omitted: rows.length - visible.length };
+  const byId = new Map(rows.map(row => [row.id, row]));
+  const selected = new Set();
+  function include(row) {
+    if (!row || selected.has(row)) return;
+    selected.add(row);
+    include(byId.get(row.parentId));
+  }
+  const active = rows.filter(row => ['running', 'waiting', 'pending', 'paused'].includes(row.status));
+  active.forEach(include);
+  if (!active.length) rows.filter(row => !row.tool).slice(-5).forEach(include);
+  const visible = graphRows([...selected]);
+  const history = new Map();
+  const past = rows.filter(row => row.tool && !selected.has(row)).sort((a, b) => b.number - a.number);
+  for (const row of past) {
+    const key = JSON.stringify([row.parentId, row.tool, row.title, row.status, row.background]);
+    if (history.has(key)) {
+      history.get(key).count++;
+      continue;
+    }
+    const owner = row.parentId ? byId.get(row.parentId)?.name || 'Unseen parent' : '';
+    history.set(key, { ...row, owner, count: 1 });
+  }
+  const groups = [...history.values()];
+  const recent = groups.filter(row => row.status !== 'completed').slice(0, 3);
+  for (const row of groups) {
+    if (recent.length === 5) break;
+    if (!recent.includes(row)) recent.push(row);
+  }
+  const omitted = rows.length - visible.length - recent.reduce((total, row) => total + row.count, 0);
+  return { source: mermaid(visible), visible, recent, omitted };
 }
 
-// A wide rendered chart wraps its arrows in a narrow terminal dock. Draw one
-// directed edge per line there; the full export always keeps the original graph.
-export function fitChart(chart, columns) {
-  const drawing = renderFlowchart(chart.source);
-  const width = text => [...text].reduce((n, char) => n + (char.codePointAt(0) > 0x2fff ? 2 : 1), 0);
-  if (drawing.split('\n').every(line => width(line.trimEnd()) <= columns)) {
-    return drawing.split('\n').map(line => line.trimEnd()).join('\n');
+const width = text => [...text].reduce((n, char) => n + (char.codePointAt(0) > 0x2fff ? 2 : 1), 0);
+function clip(text, limit) {
+  if (width(text) <= limit) return text;
+  let out = '';
+  for (const char of text) {
+    if (width(out + char) >= limit) break;
+    out += char;
   }
-  const byId = new Map(chart.visible.map(row => [row.id, row]));
-  const clip = (text, limit) => {
-    if (width(text) <= limit) return text;
-    let out = '';
-    for (const char of text) {
-      if (width(out + char) >= limit) break;
-      out += char;
+  return out + '…';
+}
+
+export function historyLine(row, columns) {
+  const count = row.count > 1 ? ' ×' + row.count : '';
+  const status = row.statusLabel + count;
+  const owner = row.owner ? clip(row.owner, Math.floor(columns / 4)) + ' → ' : '';
+  return status + '  ' + owner + clip(row.name, columns - width(status + owner) - 2);
+}
+
+export function fitChart(chart, columns) {
+  if (!chart.visible.length) return '';
+  if (chart.visible.length <= 12 && !/[\u3000-\uFFFF]/u.test(chart.source)) {
+    const drawing = renderFlowchart(chart.source);
+    if (drawing.split('\n').every(line => width(line.trimEnd()) <= columns)) {
+      return drawing.split('\n').map(line => line.trimEnd()).join('\n');
     }
-    return out + '…';
-  };
-  return chart.visible.map(row => {
-    const parent = byId.get(row.parentId)?.name ?? (row.parentId ? 'Unseen parent' : 'Main Claude');
-    const left = clip(parent, Math.max(5, Math.floor(columns / 3)));
-    return left + ' → ' + clip(row.name, Math.max(5, columns - width(left) - row.statusLabel.length - 6)) + ' · ' + row.statusLabel;
-  }).join('\n') || 'Main Claude';
+  }
+  const lines = chart.visible.map(row => {
+    const prefix = row.parentKnown ? row.prefix : 'Unseen parent → ';
+    if (row.status === 'running') return prefix + '▶ ' + clip(row.name, columns - width(prefix) - 2);
+    return prefix + clip(row.name, columns - width(prefix) - row.statusLabel.length - 3) + ' · ' + row.statusLabel;
+  });
+  return ['Main Claude', ...lines].join('\n');
 }
 
 export { renderFlowchart };

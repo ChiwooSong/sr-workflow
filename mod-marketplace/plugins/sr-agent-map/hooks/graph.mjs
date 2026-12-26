@@ -68,9 +68,12 @@ export function graphRows(agents) {
 
 export function summarize(agents) {
   const active = agents.filter(agent => agent.status === 'running');
-  if (active.length) return (active.length > 1 ? 'Parallel: ' : 'Now: ') + active.map(agent => agent.name).join(' + ');
+  if (active.length) {
+    const background = active.filter(row => row.background).length;
+    return active.length + ' running' + (background ? ' · ' + background + ' background' : '');
+  }
   const waiting = agents.filter(agent => ['pending', 'waiting', 'paused'].includes(agent.status));
-  if (waiting.length) return 'Waiting: ' + waiting.map(agent => agent.name).join(' + ');
+  if (waiting.length) return waiting.length + ' waiting';
   return agents.length ? 'No activity currently running' : 'No agents or shells observed in this session';
 }
 

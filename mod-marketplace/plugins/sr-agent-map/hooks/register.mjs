@@ -1,6 +1,6 @@
 import { graphRows, readPlan, summarize, updateAgents } from './graph.mjs';
 import { shellActivity } from './activity.mjs';
-import { fitChart, mermaid, paneChart } from './mermaid.mjs';
+import { fitChart, historyLine, mermaid, paneChart } from './mermaid.mjs';
 
 const paneId = 'agent-map';
 
@@ -45,6 +45,7 @@ export function register(on) {
     const output = [unavailable ? 'Agent data unavailable' : summarize(rows), '', 'Main Claude'];
     for (const row of rows) {
       output.push(row.prefix + row.name + ' — ' + row.statusLabel + ' [' + row.id + ']' +
+        (row.tool ? ' [' + row.tool + ']' : '') +
         (row.taskId ? ' [task: ' + row.taskId + ']' : '') +
         (row.parentKnown ? '' : ' (parent not observed)'));
     }
@@ -126,7 +127,7 @@ export function register(on) {
     if (args === 'text') return { text: asText() };
     if (args === 'mermaid') return { text: mermaid(allRows(), plan) };
     const opened = await $.ui.open({ id: paneId, title: 'Agent Map', rows: 22, columns: 80, focus: true });
-    if (!opened.isPlaced) return { text: mermaid(allRows(), plan) };
+    if (!opened.isPlaced) return { text: asText() };
     await $.ui.invalidate('ui.render');
     timer?.cancel();
     timer = $.clock.every(1000, async () => {
@@ -151,8 +152,15 @@ export function register(on) {
       flexDirection: 'column',
       children: [
         Text({ bold: true, children: unavailable ? 'Agent data unavailable' : summarize(rows) }),
-        Text({ children: drawing }),
-        ...(chart.omitted ? [Text({ dimColor: true, children: chart.omitted + ' outside pane · /agent-map mermaid for full graph' })] : []),
+        ...(drawing ? [Text({ children: drawing })] : []),
+        ...(chart.recent.length ? [
+          Text({ bold: true, children: 'Recent shell activity' }),
+          ...chart.recent.map(row => Text({
+            color: row.status === 'failed' ? 'red' : row.status === 'completed' ? 'green' : 'yellow',
+            children: historyLine(row, columns),
+          })),
+        ] : []),
+        ...(chart.omitted ? [Text({ dimColor: true, children: chart.omitted + ' more · /agent-map text' })] : []),
         ...(plan.length ? [
           Text({ bold: true, children: 'Registered plan' }),
           ...plan.map(item => Box({

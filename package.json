@@ -1,6 +1,6 @@
 {
   "name": "sr-workflow",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Claude Code skill for GitHub service requests in verified Git worktrees, with the Agent Map Mod.",
   "license": "MIT",
   "author": "Chiwoo Song",

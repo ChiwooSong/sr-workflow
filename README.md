@@ -8,12 +8,12 @@ Requires Node.js 22+ for the installer and Claude Code CLI 2.1.299+ on `PATH` fo
 
 ```sh
 npx --yes @woody_s/configure-subagents@1.0.0 install --agent claude
-npx --yes sr-workflow@0.3.0 install
+npx --yes sr-workflow@0.3.1 install
 ```
 
 The second command installs `/sr-workflow` in your Claude configuration directory (`~/.claude/skills/sr-workflow` by default) and registers the bundled Mod through the Claude plugin CLI. With `install --project .`, it puts the skill in the current repository and enables the Mod for your local sessions in that repository. Use `install --skill-only` if your organization only allows standalone skills. Reinstalling identical content preserves it. When upgrading from 0.2.1, the installer also detects the previous release as differing content. If it reports “Existing skill differs”, back up the indicated sr-workflow directory outside the skills directory, move that installed copy aside, rerun the same install command and merge any team edits from the backup. For manual skill-only installation, copy the repository's `sr-workflow/` directory to the same skills location.
 
-For a direct installation from the GitHub release, download the tarball and run `npx --yes --package=./sr-workflow-0.3.0.tgz -- sr-workflow install` from its folder. The npm package is version **0.3.0** and its bundled **Agent Map plugin is version 0.3.0**. Check registration with `claude plugin list` and look for `sr-agent-map@sr-workflow-local`.
+For a direct installation from the GitHub release, download the tarball and run `npx --yes --package=./sr-workflow-0.3.1.tgz -- sr-workflow install` from its folder. The npm package is version **0.3.1** and its bundled **Agent Map plugin is version 0.3.1**. Check registration with `claude plugin list` and look for `sr-agent-map@sr-workflow-local`.
 
 ## Use in Claude Code
 
@@ -33,11 +33,11 @@ Claude follows the human owner and acceptance criteria, implements the SR in its
 
 Run `/agent-map` to open the live Mermaid flowchart in the terminal. The pane renders a compact Unicode diagram locally. Run `/agent-map mermaid` to copy the full Mermaid source into a Mermaid code block, or `/agent-map text` for a tree with identifiers. The Mod observes the current session even when the SR skill is idle.
 
-Solid arrows show observed ownership: main session → subagent → nested agent or shell. Missing parents are labeled. Bash and PowerShell activity includes foreground calls and Claude-managed background tasks. The bridge's Python entry point and its documented shell wrapper are recognized: `OpenCode bridge send` is a dispatch and `OpenCode bridge status` is a query. The status refers to the local bridge call. WSL child processes and the remote OpenCode agent's internal steps require their own telemetry. Command arguments and tool output stay out of shell node labels.
+Solid arrows show observed ownership: main session → subagent → nested agent or shell. Missing parents are labeled. Bash and PowerShell activity includes foreground calls and Claude-managed background tasks. The bridge's Python entry point and its documented shell wrapper are recognized: `OpenCode bridge send` is a dispatch and `OpenCode bridge status` is a query. The status refers to the local bridge call. WSL child processes and the remote OpenCode agent's internal steps require their own telemetry. Shell labels use a session number, BG for background, a short command or script name and the tool description when available. The Mod omits full commands and output. Use the text view to match a shell number with its Claude background task ID.
 
-A background task stays running after launch; a matching Claude task notification or task snapshot supplies its terminal status. The pane focuses on recent activity and the export retains up to 150 finished shell records alongside active jobs. Dashed links in the Mermaid export denote declared plan relationships. Reloading the Mod starts a new observation window.
+A background task stays running after launch; a matching Claude task notification or task snapshot supplies its terminal status. The pane keeps running work and its owners together. On narrow terminals it uses an indented tree. Recent shell results are grouped by owner, title, shell, outcome and background mode. The displayed number identifies the latest call in each group, and the export retains up to 150 finished shell records alongside active jobs. Dashed links in the Mermaid export denote declared plan relationships. Reloading the Mod starts a new observation window.
 
-For an existing standard 0.2.2 installation, run the same install command in the original scope (add `--project .` for a project installation). It recognizes the previous official catalog, keeps a local backup and updates the installed Mod. A customized catalog needs a manual comparison before upgrade.
+For an existing standard 0.2.2 or 0.3.0 installation, run the same install command in the original scope (add `--project .` for a project installation). It recognizes the previous official catalog, keeps a local backup and updates the installed Mod. A customized catalog needs a manual comparison before upgrade.
 
 ### Enable Agent Map in an already open session
 
